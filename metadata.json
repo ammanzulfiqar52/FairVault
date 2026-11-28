@@ -1,0 +1,6 @@
+{
+  "name": "FairVault",
+  "description": "Milestone-based donation escrow verified on a transparent multi-node ledger.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

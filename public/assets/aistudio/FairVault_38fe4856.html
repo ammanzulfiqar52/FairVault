@@ -1,0 +1,1052 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>FairVault</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script>
+  tailwind.config = {
+    theme: { extend: { fontFamily: {
+      sans: ['Inter', 'system-ui', 'sans-serif'],
+      display: ['"Space Grotesk"', 'Inter', 'system-ui', 'sans-serif'],
+      mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace']
+    } } }
+  };
+</script>
+<style>
+  /* Layout: one centered column. Header with sign-in, intro, 4 numbers, case cards, one workspace, one ledger. Three colors only: indigo = active/primary, emerald = verified/released/closed, coral = dispute/tamper. */
+  :root {
+    --cloud: #F8FAFC;
+    --line: #E2E8F0;
+    --ink: #0F172A;
+    --indigo: #4F46E5;
+    --emerald: #10B981;
+    --coral: #EF4444;
+    color-scheme: light;
+  }
+  html, body { background: var(--cloud); }
+  body { color: var(--ink); font-family: Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  .shell {
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  button, input, select { font-family: inherit; }
+  button:focus-visible, input:focus-visible, select:focus-visible {
+    outline: 2px solid var(--indigo); outline-offset: 2px;
+  }
+  .tnum { font-variant-numeric: tabular-nums; }
+  .scroll-thin::-webkit-scrollbar { height: 6px; width: 6px; }
+  .scroll-thin::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 6px; }
+  @keyframes pop { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .pop { animation: pop .18s ease-out; }
+  @keyframes pulseRing { 0% { box-shadow: 0 0 0 0 rgba(239,68,68,.35); } 100% { box-shadow: 0 0 0 10px rgba(239,68,68,0); } }
+  .pulse-red { animation: pulseRing 1.4s ease-out infinite; }
+  @media (prefers-reduced-motion: reduce) {
+    .pop, .pulse-red { animation: none; }
+    * { transition: none !important; }
+  }
+</style>
+
+<div id="root"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js"></script>
+<script>
+const { useState, useEffect, useRef, useMemo } = React;
+
+const h = (t, p, ...c) => {
+  if (typeof t === 'string' && p && p.class !== undefined) {
+    const { class: cl, ...rest } = p;
+    return React.createElement(t, { ...rest, className: cl }, ...c);
+  }
+  return React.createElement(t, p, ...c);
+};
+const html = htm.bind(h);
+
+/* ---------- Lucide icon paths ---------- */
+const SH = 'M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z';
+const P = d => ['path', { d }];
+const ICONS = {
+  shieldCheck: [P(SH), P('m9 12 2 2 4-4')],
+  shieldAlert: [P(SH), P('M12 8v4'), P('M12 16h.01')],
+  plus: [P('M5 12h14'), P('M12 5v14')],
+  lock: [['rect', { x: 3, y: 11, width: 18, height: 11, rx: 2, ry: 2 }], P('M7 11V7a5 5 0 0 1 10 0v4')],
+  unlock: [['rect', { x: 3, y: 11, width: 18, height: 11, rx: 2, ry: 2 }], P('M7 11V7a5 5 0 0 1 9.9-1')],
+  check: [P('M20 6 9 17l-5-5')],
+  circleCheck: [['circle', { cx: 12, cy: 12, r: 10 }], P('m9 12 2 2 4-4')],
+  alert: [P('m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3'), P('M12 9v4'), P('M12 17h.01')],
+  flag: [P('M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z'), P('M4 22v-7')],
+  upload: [P('M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4'), P('m17 8-5-5-5 5'), P('M12 3v12')],
+  hash: [P('M4 9h16'), P('M4 15h16'), P('M10 3 8 21'), P('M16 3l-2 18')],
+  wallet: [P('M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1'), P('M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4')],
+  award: [P('m15.477 12.89 1.515 8.526a.5.5 0 0 1-.81.47l-3.58-2.687a1 1 0 0 0-1.197 0l-3.586 2.686a.5.5 0 0 1-.81-.469l1.514-8.526'), ['circle', { cx: 12, cy: 8, r: 6 }]],
+  x: [P('M18 6 6 18'), P('m6 6 12 12')],
+  rotate: [P('M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8'), P('M3 3v5h5')],
+  link: [P('M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71'), P('M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71')],
+  heart: [P('M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z')],
+  user: [P('M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2'), ['circle', { cx: 12, cy: 7, r: 4 }]],
+  clock: [['circle', { cx: 12, cy: 12, r: 10 }], P('M12 6v6l4 2')],
+  arrowRight: [P('M5 12h14'), P('m12 5 7 7-7 7')],
+  box: [P('M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z'), P('m3.3 7 8.7 5 8.7-5'), P('M12 22V12')],
+  server: [['rect', { x: 2, y: 2, width: 20, height: 8, rx: 2, ry: 2 }], ['rect', { x: 2, y: 14, width: 20, height: 8, rx: 2, ry: 2 }], P('M6 6h.01'), P('M6 18h.01')],
+  logout: [P('M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4'), P('m16 17 5-5-5-5'), P('M21 12H9')]
+};
+const Ic = ({ n, size = 18, cls = '', sw = 2 }) =>
+  React.createElement('svg', {
+    xmlns: 'http://www.w3.org/2000/svg', width: size, height: size, viewBox: '0 0 24 24', fill: 'none',
+    stroke: 'currentColor', strokeWidth: sw, strokeLinecap: 'round', strokeLinejoin: 'round',
+    className: 'shrink-0 ' + cls, 'aria-hidden': 'true'
+  }, ICONS[n].map(([t, p], i) => React.createElement(t, { key: i, ...p })));
+
+/* ---------- helpers ---------- */
+const GENESIS = '0'.repeat(64);
+const DIFF = '00';                       // proof-of-work: block hash must start with this
+const enc = new TextEncoder();
+async function sha256(s) {
+  const b = await crypto.subtle.digest('SHA-256', enc.encode(s));
+  return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, '0')).join('');
+}
+const fmt = n => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(n);
+const short = (x, a = 8, b = 4) => x ? x.slice(0, a) + '…' + x.slice(-b) : '—';
+const clip = s => s.length > 30 ? s.slice(0, 29) + '…' : s;
+const sum = (a, f) => a.reduce((s, x) => s + f(x), 0);
+const initials = n => n.split(' ').filter(Boolean).map(w => w[0]).slice(0, 2).join('').toUpperCase();
+const fmtTime = ts => new Date(ts).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+const fmtFull = ts => new Date(ts).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+
+const NODE_NAMES = ['Donor node', 'Recipient node', 'Verifier node'];
+const TAMPER_NODE = 1;                   // the recipient's node is the one an attacker edits
+const RULES = {
+  return: { label: 'Return unused balance to donors', short: 'Returned to donors' },
+  rollover: { label: 'Roll unused balance into the next phase', short: 'Rolled into next phase' },
+  charity: { label: 'Send unused balance to a partner relief fund', short: 'Sent to partner relief fund' }
+};
+const ROLE_TILE = {
+  Donor: { icon: 'heart', t: 'Donor', d: 'I want to fund a project and track where my money goes.' },
+  Recipient: { icon: 'user', t: 'Needs help', d: 'I want to post a request and receive funds as I deliver.' },
+  Verifier: { icon: 'shieldCheck', t: 'Verifier', d: 'I check the proof and sign to release payments.' }
+};
+const SAMPLES = {
+  Donor: [{ name: 'Sara Khan', email: 'sara@example.com' }, { name: 'Omar Siddiqui', email: 'omar@example.com' }],
+  Recipient: [{ name: 'Tariq Mehmood', email: 'tariq@example.com' }],
+  Verifier: [{ name: 'Amina Raza', email: 'amina@example.com' }, { name: 'Daniel Okoro', email: 'daniel@example.com' }]
+};
+const TONES = {
+  indigo: 'bg-indigo-50 text-indigo-700 ring-indigo-200',
+  emerald: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
+  red: 'bg-red-50 text-red-700 ring-red-200',
+  slate: 'bg-slate-100 text-slate-600 ring-slate-200'
+};
+
+/* prototype sign-in: remembered in this browser only */
+const loadUser = () => { try { return JSON.parse(localStorage.getItem('fairvault-user')); } catch (e) { return null; } };
+const saveUser = u => { try { u ? localStorage.setItem('fairvault-user', JSON.stringify(u)) : localStorage.removeItem('fairvault-user'); } catch (e) { /* storage unavailable */ } };
+
+/* ---------- blockchain: blocks, mining, validation ---------- */
+const headerOf = b => b.index + '|' + b.ts + '|' + b.prev + '|' + b.merkle + '|' + b.nonce;
+async function mine(prev, txs, ts) {
+  const index = prev ? prev.index + 1 : 0;
+  const prevHash = prev ? prev.hash : GENESIS;
+  const merkle = await sha256(JSON.stringify(txs));
+  let nonce = 0, hash;
+  for (;;) {
+    hash = await sha256(index + '|' + ts + '|' + prevHash + '|' + merkle + '|' + nonce);
+    if (hash.startsWith(DIFF)) break;
+    nonce++;
+  }
+  return { index, ts, prev: prevHash, merkle, nonce, hash, txs };
+}
+function useChecks(nodes) {
+  const [out, setOut] = useState(null);
+  useEffect(() => {
+    if (!nodes) return;
+    let live = true;
+    (async () => {
+      const res = [];
+      for (const n of nodes) {
+        const row = [];
+        for (let i = 0; i < n.chain.length; i++) {
+          const b = n.chain[i];
+          const merkle = (await sha256(JSON.stringify(b.txs))) === b.merkle;
+          const hash = (await sha256(headerOf(b))) === b.hash;
+          const pow = b.hash.startsWith(DIFF);
+          const link = i === 0 ? b.prev === GENESIS : b.prev === n.chain[i - 1].hash;
+          row.push({ ok: merkle && hash && pow && link });
+        }
+        res.push(row);
+      }
+      if (live) setOut({ nodes, res });
+    })();
+    return () => { live = false; };
+  }, [nodes]);
+  return out && out.nodes === nodes ? out.res : null;
+}
+function summarize(nodes, res) {
+  if (!nodes || !res) return { ready: false, canonIdx: 0 };
+  const nodeOk = res.map(r => r.every(x => x.ok));
+  const firstBad = res.map(r => r.findIndex(x => !x.ok));
+  const heads = nodes.map(n => n.chain[n.chain.length - 1].hash);
+  const counts = {};
+  nodeOk.forEach((ok, i) => { if (ok) counts[heads[i]] = (counts[heads[i]] || 0) + 1; });
+  const agree = Math.max(0, ...Object.values(counts));
+  const canonIdx = Math.max(0, nodeOk.findIndex((ok, i) => ok && counts[heads[i]] === agree));
+  return { ready: true, nodeOk, firstBad, agree, healthy: agree === nodes.length, canonIdx };
+}
+
+/* ---------- escrow smart contract: state is replayed from the chain ---------- */
+const isFinal = m => m.status === 'released' || m.status === 'settled';
+const curIdx = c => c.milestones.findIndex(m => !isFinal(m));
+function applyTx(cases, tx, b) {
+  const d = tx.data;
+  if (tx.type === 'CREATE') {
+    return [...cases, {
+      id: d.caseId, title: d.title, total: d.total, rule: d.rule, owner: d.owner, status: 'Funding', raised: 0, donors: [],
+      milestones: d.pct.map((p, i) => ({ pct: p, amount: d.amounts[i], label: (d.labels || ['Start', 'Midway', 'Completion'])[i], status: 'locked', note: '', proof: '', signers: [], block: null }))
+    }];
+  }
+  return cases.map(c => {
+    if (c.id !== d.caseId) return c;
+    const ms = c.milestones.map(m => ({ ...m }));
+    const i = curIdx({ milestones: ms });
+    if (tx.type === 'DONATE') {
+      const raised = c.raised + d.amount;
+      const full = raised >= c.total;
+      if (full) ms[0].status = 'pending';
+      return { ...c, raised, donors: [...c.donors, { name: d.donor, amount: d.amount }], status: full ? 'Active' : c.status, milestones: ms };
+    }
+    if (tx.type === 'PROOF') { ms[i] = { ...ms[i], status: 'awaiting', note: d.note, proof: d.proof, signers: [] }; return { ...c, milestones: ms }; }
+    if (tx.type === 'SIGN') {
+      ms[i].signers = [...ms[i].signers, d.signer];
+      if (ms[i].signers.length >= 2) {
+        ms[i].status = 'released'; ms[i].block = b.index;
+        if (ms[i + 1] && ms[i + 1].status === 'locked') ms[i + 1].status = 'pending';
+      }
+      return { ...c, milestones: ms };
+    }
+    if (tx.type === 'DISPUTE') return { ...c, status: 'Disputed' };
+    if (tx.type === 'RESOLVE') { ms[i].signers = []; return { ...c, status: 'Active', milestones: ms }; }
+    if (tx.type === 'SETTLE') return { ...c, milestones: ms.map(m => isFinal(m) ? m : { ...m, status: 'settled', signers: [] }) };
+    if (tx.type === 'CLOSE') return { ...c, status: 'Closed', closure: { block: b.index, hash: b.hash, at: b.ts } };
+    return c;
+  });
+}
+const replay = chain => chain.reduce((cs, b) => b.txs.reduce((s, tx) => applyTx(s, tx, b), cs), []);
+function txText(tx) {
+  const d = tx.data;
+  switch (tx.type) {
+    case 'CREATE': return 'Request posted · goal ' + fmt(d.total) + ' in 3 milestones';
+    case 'DONATE': return d.donor + ' donated ' + fmt(d.amount) + ' · locked in escrow';
+    case 'PROOF': return 'Stage ' + d.stage + ' proof submitted · ' + clip(d.note);
+    case 'SIGN': return d.signer + ' signed Stage ' + d.stage;
+    case 'DISPUTE': return 'Stage ' + d.stage + ' flagged · escrow frozen';
+    case 'RESOLVE': return 'Dispute resolved · re-verification required';
+    case 'SETTLE': return 'Remaining stages settled · ' + fmt(d.amount) + ' returned';
+    case 'CLOSE': return 'Case closed and sealed';
+    default: return tx.type;
+  }
+}
+const TX_STYLE = {
+  CREATE: { icon: 'plus', tone: 'indigo' }, DONATE: { icon: 'heart', tone: 'indigo' }, PROOF: { icon: 'upload', tone: 'indigo' }, SIGN: { icon: 'shieldCheck', tone: 'indigo' },
+  DISPUTE: { icon: 'flag', tone: 'red' }, RESOLVE: { icon: 'circleCheck', tone: 'indigo' }, SETTLE: { icon: 'rotate', tone: 'slate' }, CLOSE: { icon: 'award', tone: 'emerald' }
+};
+
+const metrics = c => {
+  const released = sum(c.milestones.filter(m => m.status === 'released'), m => m.amount);
+  const returned = sum(c.milestones.filter(m => m.status === 'settled'), m => m.amount);
+  return { released, returned, locked: c.raised - released - returned, done: c.milestones.filter(isFinal).length };
+};
+function stageView(c, i) {
+  const m = c.milestones[i];
+  if (c.status === 'Disputed' && i === curIdx(c)) return { label: 'Disputed', tone: 'red', icon: 'flag' };
+  return ({
+    locked: { label: 'Locked', tone: 'slate', icon: 'lock' },
+    pending: { label: 'Awaiting Proof', tone: 'indigo', icon: 'clock' },
+    awaiting: { label: 'Awaiting Verification', tone: 'indigo', icon: 'upload' },
+    released: { label: 'Released', tone: 'emerald', icon: 'check' },
+    settled: { label: 'Settled', tone: 'slate', icon: 'rotate' }
+  })[m.status];
+}
+const caseTone = s => s === 'Active' ? 'indigo' : s === 'Disputed' ? 'red' : s === 'Closed' ? 'emerald' : 'slate';
+const caseBar = s => s === 'Active' ? 'bg-indigo-500' : s === 'Disputed' ? 'bg-red-500' : s === 'Closed' ? 'bg-emerald-500' : 'bg-indigo-300';
+
+/* ---------- seed chain (mined at startup) ---------- */
+async function seedNodes() {
+  const now = Date.now(), D = 864e5, H = 36e5;
+  const A = 'Amina Raza', B = 'Daniel Okoro';
+  const SARA = 'Sara Khan', OMAR = 'Omar Siddiqui', HINA = 'Hina Malik';
+  const T = [];
+  const push = (ts, type, actor, data) => T.push({ ts, tx: { type, actor, data } });
+  const ph = (cid, st, note, ts) => sha256(cid + '|S' + st + '|' + note + '|' + ts);
+  const amounts = (total, pct) => { const a = [Math.round(total * pct[0] / 100), Math.round(total * pct[1] / 100)]; a.push(total - a[0] - a[1]); return a; };
+  const sign2 = (id, st, ts) => {
+    push(ts + 2 * H, 'SIGN', A, { caseId: id, stage: st, signer: A });
+    push(ts + 6 * H, 'SIGN', B, { caseId: id, stage: st, signer: B });
+  };
+  const create = (ts, id, owner, title, total, pct, rule, labels) =>
+    push(ts, 'CREATE', owner, { caseId: id, title, total, pct, rule, labels, owner, amounts: amounts(total, pct) });
+  const donate = (ts, id, donor, amount) => push(ts, 'DONATE', donor, { caseId: id, donor, amount });
+
+  // Case 1: active, Stage 2 has one of two signatures
+  let t = now - 12 * D, id = 'FV-1042';
+  create(t, id, 'Thar Water Trust', 'Thar Village Water Wells', 60000, [40, 40, 20], 'return', ['Site survey', 'Pump installation', 'Community handover']);
+  donate(t + 3 * H, id, SARA, 40000); donate(t + 5 * H, id, OMAR, 20000);
+  push(t + 2 * D, 'PROOF', 'Thar Water Trust', { caseId: id, stage: 1, note: 'borehole-survey-report.pdf', proof: await ph(id, 1, 'borehole-survey-report.pdf', t + 2 * D) });
+  sign2(id, 1, t + 2 * D);
+  push(t + 8 * D, 'PROOF', 'Thar Water Trust', { caseId: id, stage: 2, note: 'pump-installation-photos.zip', proof: await ph(id, 2, 'pump-installation-photos.zip', t + 8 * D) });
+  push(t + 8 * D + 2 * H, 'SIGN', A, { caseId: id, stage: 2, signer: A });
+
+  // Case 2: disputed on Stage 2
+  t = now - 20 * D; id = 'FV-1043';
+  create(t, id, 'Hope Girls School', 'Girls’ School Laptop Lab', 25000, [30, 50, 20], 'rollover', ['Laptop order', 'Delivery to school', 'Teacher training']);
+  donate(t + 3 * H, id, HINA, 25000);
+  push(t + 3 * D, 'PROOF', 'Hope Girls School', { caseId: id, stage: 1, note: 'laptop-order-confirmation.pdf', proof: await ph(id, 1, 'laptop-order-confirmation.pdf', t + 3 * D) });
+  sign2(id, 1, t + 3 * D);
+  push(t + 14 * D, 'PROOF', 'Hope Girls School', { caseId: id, stage: 2, note: 'laptop-delivery-invoice.pdf', proof: await ph(id, 2, 'laptop-delivery-invoice.pdf', t + 14 * D) });
+  push(t + 14 * D + 5 * H, 'DISPUTE', B, { caseId: id, stage: 2 });
+
+  // Case 3: closed, Stage 3 settled and returned
+  t = now - 45 * D; id = 'FV-1039';
+  create(t, id, 'Relief Aid Pakistan', 'Flood Shelter Kits', 40000, [50, 30, 20], 'return', ['Kit purchase', 'Distribution', 'Final reporting']);
+  donate(t + 3 * H, id, SARA, 25000); donate(t + 5 * H, id, OMAR, 15000);
+  push(t + 4 * D, 'PROOF', 'Relief Aid Pakistan', { caseId: id, stage: 1, note: 'shelter-kit-purchase-orders.pdf', proof: await ph(id, 1, 'shelter-kit-purchase-orders.pdf', t + 4 * D) });
+  sign2(id, 1, t + 4 * D);
+  push(t + 16 * D, 'PROOF', 'Relief Aid Pakistan', { caseId: id, stage: 2, note: 'distribution-register-signed.pdf', proof: await ph(id, 2, 'distribution-register-signed.pdf', t + 16 * D) });
+  sign2(id, 2, t + 16 * D);
+  push(t + 24 * D, 'SETTLE', SARA, { caseId: id, amount: 8000 });
+  push(t + 24 * D + H, 'CLOSE', SARA, { caseId: id, by: 'Donor' });
+
+  // Case 4: still raising funds, open for donations
+  t = now - 3 * D; id = 'FV-1044';
+  create(t, id, 'Rural Health Collective', 'Village Clinic Solar Power', 30000, [40, 40, 20], 'return', ['Panel purchase', 'Installation', 'Clinic power-on']);
+  donate(t + 4 * H, id, OMAR, 8000); donate(t + 30 * H, id, HINA, 4000);
+
+  T.sort((a, b) => a.ts - b.ts);
+  let chain = [await mine(null, [], now - 50 * D)];
+  for (const x of T) chain = [...chain, await mine(chain[chain.length - 1], [x.tx], x.ts)];
+  return NODE_NAMES.map(name => ({ name, chain }));
+}
+
+/* ---------- small UI pieces ---------- */
+const Badge = ({ tone, icon, children, cls = '' }) => html`
+  <span class=${'inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ' + TONES[tone] + ' ' + cls}>
+    ${icon && html`<${Ic} n=${icon} size=${13} />`}${children}
+  </span>`;
+
+const HashChip = ({ hash, tone = 'slate', icon = 'hash' }) => html`
+  <span title=${hash} class=${'inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-mono text-[11px] ring-1 ring-inset ' + TONES[tone]}>
+    <${Ic} n=${icon} size=${11} />${short(hash)}
+  </span>`;
+
+const Bar = ({ parts, ht = 'h-2.5' }) => html`
+  <div class=${'flex w-full overflow-hidden rounded-full bg-slate-100 ' + ht}>
+    ${parts.map((p, i) => html`<div key=${i} class=${p.cls + ' transition-all duration-500'} style=${{ width: p.pct + '%' }}></div>`)}
+  </div>`;
+
+const Btn = ({ tone = 'primary', icon, children, ...rest }) => {
+  const cls = {
+    primary: 'bg-indigo-600 text-white hover:bg-indigo-700',
+    emerald: 'bg-emerald-500 text-white hover:bg-emerald-600',
+    danger: 'border border-red-200 bg-white text-red-600 hover:bg-red-50',
+    ghost: 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+  }[tone];
+  return html`<button type="button" ...${rest} class=${'inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ' + cls}>
+    ${icon && html`<${Ic} n=${icon} size=${16} />`}${children}</button>`;
+};
+
+const Stat = ({ label, value, color }) => html`
+  <div class="rounded-2xl border border-slate-200 bg-white px-4 py-3">
+    <div class="text-xs font-medium text-slate-500">${label}</div>
+    <div class=${'font-display text-2xl font-semibold tnum ' + color}>${value}</div>
+  </div>`;
+
+const CaseCard = ({ c, active, onClick }) => {
+  const mt = metrics(c);
+  const funding = c.status === 'Funding';
+  const pct = funding ? Math.round(c.raised / c.total * 100) : Math.round((mt.released + mt.returned) / c.total * 100);
+  return html`
+    <button type="button" onClick=${onClick} aria-pressed=${active}
+      class=${'w-full rounded-2xl border bg-white p-4 text-left transition ' + (active ? 'border-indigo-400 ring-4 ring-indigo-100' : 'border-slate-200 hover:border-slate-300')}>
+      <div class="flex items-start justify-between gap-2">
+        <div class="font-display text-base font-semibold leading-snug">${c.title}</div>
+        <${Badge} tone=${caseTone(c.status)}>${funding ? 'Raising funds' : c.status}<//>
+      </div>
+      <div class="mt-3"><${Bar} parts=${[{ pct, cls: caseBar(c.status) }]} ht="h-2" /></div>
+      <div class="mt-2 flex justify-between text-xs text-slate-500 tnum">
+        <span>${funding ? fmt(c.raised) + ' raised' : mt.done + ' of 3 stages'}</span><span>${funding ? 'of ' + fmt(c.total) : fmt(c.total)}</span>
+      </div>
+    </button>`;
+};
+
+const Escrow = ({ c }) => {
+  const mt = metrics(c);
+  const pc = v => v / c.total * 100;
+  const funding = c.status === 'Funding';
+  return html`
+    <div class="rounded-2xl border border-slate-200 bg-white p-5">
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <div class="text-xs font-medium text-slate-500">${funding ? 'Funding goal' : 'Escrow budget'} · requested by ${c.owner}</div>
+          <div class="font-display text-3xl font-semibold tnum">${fmt(c.total)}</div>
+        </div>
+        <div class="flex flex-wrap gap-x-5 gap-y-1 text-sm tnum">
+          ${!funding && html`<div><span class="mr-1.5 inline-block h-2.5 w-2.5 rounded-full bg-emerald-500"></span>Released <b class="text-emerald-700">${fmt(mt.released)}</b></div>`}
+          <div><span class="mr-1.5 inline-block h-2.5 w-2.5 rounded-full bg-indigo-300"></span>${funding ? 'Raised, locked' : 'Locked'} <b class="text-indigo-700">${fmt(mt.locked)}</b></div>
+          ${mt.returned > 0 && html`<div><span class="mr-1.5 inline-block h-2.5 w-2.5 rounded-full bg-slate-300"></span>Returned <b>${fmt(mt.returned)}</b></div>`}
+        </div>
+      </div>
+      <div class="mt-4"><${Bar} parts=${[{ pct: pc(mt.released), cls: 'bg-emerald-500' }, { pct: pc(mt.returned), cls: 'bg-slate-300' }, { pct: pc(mt.locked), cls: 'bg-indigo-300' }]} /></div>
+      <div class="mt-3 text-sm text-slate-500">Unused funds: <span class="font-medium text-slate-700">${RULES[c.rule].label}</span></div>
+    </div>`;
+};
+
+const SUM_BOX = { emerald: 'border-emerald-200 bg-emerald-50', indigo: 'border-indigo-200 bg-indigo-50/60', red: 'border-red-200 bg-red-50' };
+const SUM_DOT = { emerald: 'bg-emerald-500 text-white', indigo: 'bg-indigo-600 text-white', red: 'bg-red-500 text-white' };
+const SUM_TXT = { emerald: 'text-emerald-800', indigo: 'text-indigo-800', red: 'text-red-800' };
+const Summary = ({ c }) => {
+  const mt = metrics(c), i = curIdx(c);
+  const m = c.milestones[i];
+  let tone, icon, title, text;
+  if (c.status === 'Funding') {
+    const n = new Set(c.donors.map(d => d.name)).size;
+    tone = 'indigo'; icon = 'wallet'; title = 'Raising funds';
+    text = fmt(c.raised) + ' of ' + fmt(c.total) + ' raised' + (n ? ' by ' + n + ' donor' + (n > 1 ? 's' : '') : '') + '. Money stays locked in escrow. Nothing is paid out until the goal is reached and each milestone is verified.';
+  } else if (c.status === 'Closed') {
+    tone = 'emerald'; icon = 'circleCheck'; title = 'Complete: every dollar is accounted for';
+    text = fmt(mt.released) + ' was delivered and verified' + (mt.returned > 0 ? ', and ' + fmt(mt.returned) + ' was ' + RULES[c.rule].short.toLowerCase() + '.' : '.') + ' The final record is sealed on the chain.';
+  } else if (c.status === 'Disputed') {
+    tone = 'red'; icon = 'flag'; title = 'Needs attention';
+    text = 'A verifier flagged “' + m.label + '”. Payments are frozen: ' + fmt(mt.released) + ' released so far, ' + fmt(mt.locked) + ' still locked in escrow.';
+  } else if (i === -1) {
+    tone = 'indigo'; icon = 'shieldCheck'; title = 'Ready to close';
+    text = 'All milestones are done. Closing the case seals the record and issues the certificate.';
+  } else {
+    tone = 'indigo'; icon = 'shieldCheck'; title = 'On track';
+    const nxt = m.status === 'awaiting' ? '“' + m.label + '” is waiting for verifier sign-off (' + m.signers.length + ' of 2).' : '“' + m.label + '” is next, and the recipient must submit proof.';
+    text = fmt(mt.released) + ' has been delivered and verified. ' + fmt(mt.locked) + ' stays locked until each milestone is proven. Next: ' + nxt;
+  }
+  return html`
+    <div class=${'flex items-start gap-3 rounded-2xl border p-4 ' + SUM_BOX[tone]}>
+      <span class=${'flex h-10 w-10 shrink-0 items-center justify-center rounded-full ' + SUM_DOT[tone]}><${Ic} n=${icon} size=${20} /></span>
+      <div class="min-w-0">
+        <div class="text-[11px] font-semibold uppercase tracking-widest text-slate-500">Where the money is</div>
+        <div class=${'font-display text-lg font-semibold leading-snug ' + SUM_TXT[tone]}>${title}</div>
+        <div class="mt-0.5 text-sm text-slate-700">${text}</div>
+      </div>
+    </div>`;
+};
+
+const Tracker = ({ c }) => {
+  const cur = curIdx(c);
+  const items = [];
+  c.milestones.forEach((m, i) => {
+    const sv = stageView(c, i);
+    const isCur = i === cur && c.status !== 'Closed' && c.status !== 'Funding';
+    const disputed = c.status === 'Disputed' && isCur;
+    items.push(html`
+      <div key=${'s' + i} class=${'min-w-0 flex-1 rounded-2xl border bg-white p-4 ' + (disputed ? 'border-red-300 ring-4 ring-red-50' : isCur ? 'border-indigo-300 ring-4 ring-indigo-50' : 'border-slate-200')}>
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div class="min-w-0"><div class="text-[11px] font-medium uppercase tracking-wider text-slate-400">Stage ${i + 1}</div><div class="text-sm font-semibold leading-tight">${m.label}</div></div>
+          <${Badge} tone=${sv.tone} icon=${sv.icon}>${sv.label}<//>
+        </div>
+        <div class="mt-3 flex items-baseline gap-2">
+          <span class="font-display text-2xl font-semibold tnum">${fmt(m.amount)}</span>
+          <span class="text-sm text-slate-500 tnum">${m.pct}%</span>
+        </div>
+        <div class="mt-3 flex min-h-[26px] flex-wrap items-center gap-1.5">
+          ${m.proof ? html`<${HashChip} hash=${m.proof} tone=${m.status === 'released' ? 'emerald' : 'indigo'} />` : html`<span class="text-xs text-slate-400">${m.status === 'settled' ? 'Settled, no proof needed' : 'No proof yet'}</span>`}
+          ${m.block !== null && html`<${HashChip} hash=${'Block #' + m.block} tone="emerald" icon="box" />`}
+        </div>
+        <div class="mt-3 flex items-center gap-2 border-t border-slate-100 pt-3">
+          ${m.status === 'settled'
+            ? html`<span class="text-xs text-slate-500">Returned, not released</span>`
+            : html`<div class="flex -space-x-1.5">
+                ${[0, 1].map(k => {
+                  const nm = m.signers[k];
+                  return html`<span key=${k} title=${nm || 'Awaiting signature'} class=${'flex h-7 w-7 items-center justify-center rounded-full text-[10px] font-bold ring-2 ring-white ' + (nm ? 'bg-emerald-500 text-white' : 'bg-slate-100 text-slate-400')}>${nm ? initials(nm) : '?'}</span>`;
+                })}
+              </div>
+              <span class="text-xs font-medium text-slate-600">${m.signers.length} of 2 Verifiers Signed</span>`}
+        </div>
+      </div>`);
+    if (i < 2) items.push(html`<div key=${'a' + i} class="hidden items-center text-slate-300 md:flex"><${Ic} n="arrowRight" size=${18} /></div>`);
+  });
+  return html`<div class="flex flex-col gap-3 md:flex-row md:items-stretch md:gap-2">${items}</div>`;
+};
+
+/* ---------- role-based next step ---------- */
+const Hint = ({ text, role, setRole }) => html`
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div class="flex items-center gap-2 text-sm text-slate-600"><${Ic} n="clock" size=${16} cls="text-slate-400" />${text}</div>
+    <button type="button" onClick=${() => setRole(role)} class="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-50">Sign in as ${ROLE_TILE[role].t}</button>
+  </div>`;
+
+const Next = ({ c, role, me, setRole, busy, on }) => {
+  const [note, setNote] = useState('');
+  const [confirm, setConfirm] = useState(false);
+  const idx = curIdx(c);
+  const m = c.milestones[idx];
+  let body;
+
+  if (!role) {
+    body = html`<div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="text-sm text-slate-600">You are browsing as a guest. Sign in to take part in this case as a donor, recipient or verifier.</div>
+      <${Btn} icon="user" onClick=${on.signin}>Sign in<//>
+    </div>`;
+  } else if (c.status === 'Funding') {
+    const need = c.total - c.raised;
+    body = role === 'Donor'
+      ? html`<div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="text-sm text-slate-600">This project still needs <b>${fmt(need)}</b>. Your donation is locked in escrow and only released as each milestone is verified.</div>
+          <${Btn} icon="heart" onClick=${on.donate}>Donate<//>
+        </div>`
+      : html`<${Hint} text=${'Waiting for donors. ' + fmt(need) + ' is still needed before work starts.'} role="Donor" setRole=${setRole} />`;
+  } else if (idx === -1) {
+    body = (role === 'Donor' || role === 'Verifier')
+      ? html`<div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="text-sm text-slate-600">Every stage is done. Close the case to seal it on the chain and issue the certificate.</div>
+          <${Btn} tone="emerald" icon="award" disabled=${busy} onClick=${on.close}>Close Case<//>
+        </div>`
+      : html`<${Hint} text="All stages are done. Waiting for a donor or a verifier to close the case." role="Donor" setRole=${setRole} />`;
+  } else if (c.status === 'Disputed') {
+    body = role === 'Verifier'
+      ? html`<div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="text-sm text-slate-600">Stage ${idx + 1} is frozen. Resolving reopens verification with fresh signatures.</div>
+          <${Btn} icon="rotate" disabled=${busy} onClick=${on.resolve}>Resolve Dispute<//>
+        </div>`
+      : html`<${Hint} text=${'Escrow is frozen on Stage ' + (idx + 1) + '. A verifier must resolve the dispute.'} role="Verifier" setRole=${setRole} />`;
+  } else if (m.status === 'pending') {
+    body = role === 'Recipient'
+      ? html`<div class="space-y-2">
+          <div class="text-sm text-slate-600">Describe the deliverable for “${m.label}”. It is fingerprinted with SHA-256 and recorded in a new block.</div>
+          <div class="flex flex-col gap-2 sm:flex-row">
+            <label for="proof-note" class="sr-only">Deliverable note or file name</label>
+            <input id="proof-note" value=${note} onInput=${e => setNote(e.target.value)} placeholder="e.g. well-commissioning-photos.zip"
+              class="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm placeholder:text-slate-400" />
+            <${Btn} icon="upload" disabled=${busy || !note.trim()} onClick=${() => on.proof(note.trim())}>Submit Proof<//>
+          </div>
+          <button type="button" onClick=${() => setNote('stage-' + (idx + 1) + '-completion-report.pdf')} class="text-xs font-semibold text-indigo-600 hover:underline">Use a sample file name</button>
+        </div>`
+      : html`<div class="space-y-3">
+          <${Hint} text=${'Waiting for the recipient to submit proof for Stage ' + (idx + 1) + '.'} role="Recipient" setRole=${setRole} />
+          ${role === 'Donor' && html`
+            <div class="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3">
+              ${!confirm
+                ? html`<${Btn} tone="ghost" icon="rotate" onClick=${() => setConfirm(true)}>Settle and return remaining balance<//>`
+                : html`<span class="text-sm text-slate-600">Settle all remaining stages? (${RULES[c.rule].short})</span>
+                    <${Btn} disabled=${busy} onClick=${() => { setConfirm(false); on.settle(); }}>Yes, settle<//>
+                    <${Btn} tone="ghost" onClick=${() => setConfirm(false)}>Cancel<//>`}
+            </div>`}
+        </div>`;
+  } else if (m.status === 'awaiting') {
+    body = role !== 'Verifier'
+      ? html`<${Hint} text=${'Waiting for verifiers: ' + m.signers.length + ' of 2 have signed Stage ' + (idx + 1) + '.'} role="Verifier" setRole=${setRole} />`
+      : m.signers.includes(me)
+        ? html`<${Hint} text="You already signed this stage. A second, different verifier must sign to release the money." role="Verifier" setRole=${setRole} />`
+        : html`<div class="space-y-3">
+            <div class="text-sm text-slate-600">Two verifier signatures release ${fmt(m.amount)} automatically.</div>
+            <div class="flex flex-wrap gap-2">
+              <${Btn} icon="shieldCheck" disabled=${busy} onClick=${on.approve}>Approve & Sign (${m.signers.length + 1} of 2)<//>
+              <${Btn} tone="danger" icon="flag" disabled=${busy} onClick=${on.flag}>Flag Dispute<//>
+            </div>
+          </div>`;
+  } else {
+    body = html`<div class="text-sm text-slate-600">Stage ${idx + 1} unlocks when the previous tranche is released.</div>`;
+  }
+
+  return html`
+    <div class="rounded-2xl border border-indigo-200 bg-indigo-50/60 p-5">
+      <div class="mb-3 flex items-center gap-2">
+        ${role && html`<span class="inline-flex items-center gap-1.5 rounded-full bg-indigo-600 px-2.5 py-1 text-xs font-semibold text-white"><${Ic} n=${ROLE_TILE[role].icon} size=${13} />${ROLE_TILE[role].t}</span>`}
+        <span class="text-sm font-semibold">${role ? 'Your next step' : 'Take part'}</span>
+      </div>
+      ${body}
+    </div>`;
+};
+
+/* ---------- blockchain ledger ---------- */
+const Ledger = ({ c, nodes, res, net, canon, onTamper, onRestore }) => {
+  const rows = canon.filter(b => b.txs.some(t => t.data && t.data.caseId === c.id)).slice().reverse();
+  const bad = net.ready && !net.healthy;
+  return html`
+    <div class="rounded-2xl border border-slate-200 bg-white p-5">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 class="font-display text-lg font-semibold">Public record on the blockchain</h3>
+          <p class="max-w-xl text-xs text-slate-500">Every action is mined into a block. Three independent nodes keep a copy, so no single party can rewrite history. Try Simulate Tamper to watch an edited record get caught.</p>
+        </div>
+        ${!net.ready
+          ? html`<${Badge} tone="slate" icon="clock">Checking nodes…<//>`
+          : !bad
+            ? html`<${Badge} tone="emerald" icon="shieldCheck" cls="text-[13px]">Chain Integrity: Verified<//>`
+            : html`<span class="pulse-red inline-flex items-center gap-1.5 rounded-full bg-red-50 px-3 py-1.5 text-[13px] font-semibold text-red-700 ring-1 ring-inset ring-red-300"><${Ic} n="shieldAlert" size=${15} />Tamper Detected: Hash Mismatch</span>`}
+      </div>
+
+      <div class="mt-4 grid gap-2 sm:grid-cols-3">
+        ${nodes.map((n, i) => {
+          const ok = net.ready && net.nodeOk[i];
+          const checking = !net.ready;
+          return html`
+            <div key=${n.name} class=${'flex items-center gap-2.5 rounded-xl border px-3 py-2 ' + (checking ? 'border-slate-200' : ok ? 'border-emerald-200 bg-emerald-50/50' : 'border-red-200 bg-red-50')}>
+              <span class=${'flex h-8 w-8 items-center justify-center rounded-lg ' + (checking ? 'bg-slate-100 text-slate-500' : ok ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700')}><${Ic} n="server" size=${16} /></span>
+              <div class="min-w-0">
+                <div class="text-sm font-semibold leading-tight">${n.name}</div>
+                <div class=${'text-xs ' + (checking ? 'text-slate-500' : ok ? 'text-emerald-700' : 'text-red-700')}>
+                  ${checking ? 'Checking…' : ok ? 'In sync · ' + n.chain.length + ' blocks' : 'Invalid at block #' + net.firstBad[i]}
+                </div>
+              </div>
+            </div>`;
+        })}
+      </div>
+      ${bad && html`<div class="mt-3 rounded-xl bg-red-50 px-4 py-2.5 text-sm text-red-700">${net.agree} of ${nodes.length} nodes still agree, so the honest chain wins and escrow state is read from it. Restore the record to resync the bad node.</div>`}
+
+      <ol class="scroll-thin mt-4 max-h-[26rem] space-y-2 overflow-y-auto pr-1">
+        ${rows.map(b => {
+          const tx = b.txs[0];
+          const st = TX_STYLE[tx.type];
+          const anyBad = net.ready && res.some(r => r[b.index] && !r[b.index].ok);
+          return html`
+            <li key=${b.index} class=${'rounded-xl border p-3 ' + (anyBad ? 'border-red-200 bg-red-50' : 'border-slate-100 bg-slate-50/60')}>
+              <div class="flex items-start gap-3">
+                <span class=${'mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full ring-1 ring-inset ' + TONES[anyBad ? 'red' : st.tone]}><${Ic} n=${anyBad ? 'shieldAlert' : st.icon} size=${15} /></span>
+                <div class="min-w-0 flex-1">
+                  <div class="text-sm font-medium leading-snug">${txText(tx)}</div>
+                  <div class="mt-0.5 text-xs text-slate-500">${tx.actor} · ${fmtTime(b.ts)}</div>
+                  <div class="mt-2 flex flex-wrap items-center gap-1.5">
+                    <span class="inline-flex items-center gap-1 rounded-md bg-white px-2 py-0.5 font-mono text-[11px] font-medium text-indigo-700 ring-1 ring-inset ring-indigo-200"><${Ic} n="box" size=${11} />Block #${b.index}</span>
+                    <${HashChip} hash=${b.hash} tone=${anyBad ? 'red' : 'slate'} />
+                    <span class="inline-flex items-center gap-1 font-mono text-[11px] text-slate-400" title=${b.prev}><${Ic} n="link" size=${11} />#${b.index - 1}</span>
+                    <span class="font-mono text-[11px] text-slate-400">nonce ${b.nonce}</span>
+                    <span class="ml-1 inline-flex items-center gap-1" title="Each dot is one node's check of this block">
+                      ${nodes.map((n, i) => {
+                        const r = res && res[i][b.index];
+                        return html`<span key=${i} title=${n.name + (r ? (r.ok ? ': valid' : ': hash mismatch') : '')} class=${'h-2 w-2 rounded-full ' + (!r ? 'bg-slate-300' : r.ok ? 'bg-emerald-500' : 'bg-red-500')}></span>`;
+                      })}
+                    </span>
+                  </div>
+                </div>
+                ${anyBad
+                  ? html`<button type="button" onClick=${onRestore} class="inline-flex shrink-0 items-center gap-1 rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-50"><${Ic} n="rotate" size=${13} />Restore Record</button>`
+                  : html`<button type="button" onClick=${() => onTamper(b.index)} class="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50"><${Ic} n="alert" size=${13} />Simulate Tamper</button>`}
+              </div>
+            </li>`;
+        })}
+      </ol>
+    </div>`;
+};
+
+/* ---------- closure certificate ---------- */
+const Certificate = ({ c }) => {
+  const mt = metrics(c);
+  const z = c.closure;
+  const signers = Array.from(new Set(c.milestones.flatMap(m => m.signers)));
+  return html`
+    <section aria-label="Case Closure Certificate" class="pop overflow-hidden rounded-2xl border-2 border-emerald-300 bg-white">
+      <div class="flex flex-wrap items-center gap-4 bg-emerald-50 px-5 py-5">
+        <span class="flex h-14 w-14 items-center justify-center rounded-full bg-indigo-600 text-white"><${Ic} n="award" size=${28} /></span>
+        <div class="min-w-0 flex-1">
+          <div class="text-xs font-semibold uppercase tracking-widest text-emerald-700">FairVault · ${c.id}</div>
+          <h3 class="font-display text-2xl font-semibold leading-tight">Case Closure Certificate</h3>
+          <div class="text-sm text-slate-600">${c.title} · ${c.owner}</div>
+        </div>
+        <${Badge} tone="emerald" icon="circleCheck" cls="text-[13px]">Closed<//>
+      </div>
+      <div class="space-y-5 p-5">
+        <div class="grid gap-3 sm:grid-cols-3">
+          <div class="rounded-xl border border-slate-200 p-3"><div class="text-xs text-slate-500">Total raised</div><div class="font-display text-xl font-semibold tnum">${fmt(c.raised)}</div></div>
+          <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-3"><div class="text-xs text-emerald-700">Disbursed</div><div class="font-display text-xl font-semibold tnum text-emerald-800">${fmt(mt.released)}</div></div>
+          <div class="rounded-xl border border-indigo-200 bg-indigo-50 p-3"><div class="text-xs text-indigo-700">Returned balance</div><div class="font-display text-xl font-semibold tnum text-indigo-800">${fmt(mt.returned)}</div><div class="text-[11px] text-indigo-700">${RULES[c.rule].short}</div></div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full min-w-[460px] text-left text-sm">
+            <thead><tr class="border-b border-slate-200 text-xs uppercase tracking-wider text-slate-500"><th class="py-2 pr-3 font-medium">Milestone</th><th class="py-2 pr-3 font-medium">Outcome</th><th class="py-2 pr-3 text-right font-medium">Amount</th><th class="py-2 font-medium">Proof hash</th></tr></thead>
+            <tbody>
+              ${c.milestones.map((m, i) => html`
+                <tr key=${i} class="border-b border-slate-100 last:border-0">
+                  <td class="py-2.5 pr-3 font-medium">${m.label}</td>
+                  <td class="py-2.5 pr-3"><${Badge} tone=${m.status === 'released' ? 'emerald' : 'slate'}>${m.status === 'released' ? 'Released' : 'Settled'}<//></td>
+                  <td class="py-2.5 pr-3 text-right tnum">${fmt(m.amount)}</td>
+                  <td class="py-2.5">${m.proof ? html`<${HashChip} hash=${m.proof} tone="emerald" />` : html`<span class="text-xs text-slate-400">none · returned</span>`}</td>
+                </tr>`)}
+            </tbody>
+          </table>
+        </div>
+        <div class="grid gap-3 border-t border-slate-100 pt-4 text-sm sm:grid-cols-3">
+          <div><div class="text-xs text-slate-500">Closed on</div><div class="font-medium">${fmtFull(z.at)}</div></div>
+          <div><div class="text-xs text-slate-500">Verifier sign-offs</div><div class="font-medium">${signers.join(', ') || '—'}</div></div>
+          <div><div class="text-xs text-slate-500">Sealed in block #${z.block}</div><${HashChip} hash=${z.hash} tone="indigo" icon="box" /></div>
+        </div>
+      </div>
+    </section>`;
+};
+
+/* ---------- modals ---------- */
+const Shell = ({ title, onClose, onSubmit, children }) => {
+  useEffect(() => {
+    const k = e => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, []);
+  return html`
+    <div class="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 sm:items-center" style=${{ padding: 'max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px))' }}
+      onClick=${e => { if (e.target === e.currentTarget) onClose(); }}>
+      <form class="pop max-h-full w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6" onSubmit=${e => { e.preventDefault(); onSubmit(); }}>
+        <div class="mb-5 flex items-center justify-between">
+          <h2 class="font-display text-xl font-semibold">${title}</h2>
+          <button type="button" aria-label="Close" onClick=${onClose} class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"><${Ic} n="x" size=${18} /></button>
+        </div>
+        ${children}
+      </form>
+    </div>`;
+};
+const inputCls = 'w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm placeholder:text-slate-400';
+
+const SignInModal = ({ initialRole, onClose, onSignIn }) => {
+  const [role, setRole] = useState(initialRole || 'Donor');
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const ok = name.trim() && /.+@.+/.test(email.trim());
+  return html`
+    <${Shell} title="Sign in to FairVault" onClose=${onClose} onSubmit=${() => ok && onSignIn({ name: name.trim(), email: email.trim(), role })}>
+      <div class="space-y-4">
+        <div>
+          <div class="mb-1 text-sm font-medium">I am joining as</div>
+          <div class="grid gap-2">
+            ${Object.entries(ROLE_TILE).map(([k, r]) => html`
+              <label key=${k} class=${'flex cursor-pointer items-start gap-3 rounded-xl border px-3.5 py-3 transition ' + (role === k ? 'border-indigo-400 bg-indigo-50' : 'border-slate-200 hover:bg-slate-50')}>
+                <input type="radio" name="si-role" class="mt-1 accent-indigo-600" checked=${role === k} onChange=${() => setRole(k)} />
+                <span class="min-w-0">
+                  <span class="flex items-center gap-1.5 text-sm font-semibold"><${Ic} n=${r.icon} size=${15} cls="text-indigo-600" />${r.t}</span>
+                  <span class="block text-xs text-slate-500">${r.d}</span>
+                </span>
+              </label>`)}
+          </div>
+        </div>
+        <div>
+          <div class="mb-1 text-xs font-medium text-slate-500">Sample ${ROLE_TILE[role].t.toLowerCase()} accounts (tap to fill)</div>
+          <div class="flex flex-wrap gap-2">
+            ${SAMPLES[role].map(s => html`<button key=${s.name} type="button" onClick=${() => { setName(s.name); setEmail(s.email); }} class="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50">${s.name}</button>`)}
+          </div>
+        </div>
+        <div class="grid gap-3 sm:grid-cols-2">
+          <div>
+            <label for="si-name" class="mb-1 block text-sm font-medium">Full name</label>
+            <input id="si-name" value=${name} onInput=${e => setName(e.target.value)} placeholder="Your name" autocomplete="name" class=${inputCls} />
+          </div>
+          <div>
+            <label for="si-email" class="mb-1 block text-sm font-medium">Email</label>
+            <input id="si-email" type="email" value=${email} onInput=${e => setEmail(e.target.value)} placeholder="you@example.com" autocomplete="email" class=${inputCls} />
+          </div>
+        </div>
+      </div>
+      <p class="mt-5 text-xs text-slate-500">This is a prototype sign-in. There is no password or server, and your details stay in this browser.</p>
+      <div class="mt-3 flex justify-end gap-2">
+        <${Btn} tone="ghost" onClick=${onClose}>Cancel<//>
+        <button type="submit" disabled=${!ok} class="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50">Continue</button>
+      </div>
+    <//>`;
+};
+
+const DonateModal = ({ projects, initialId, onClose, onDonate, busy }) => {
+  const [pid, setPid] = useState(projects.find(p => p.id === initialId) ? initialId : (projects[0] ? projects[0].id : ''));
+  const [amt, setAmt] = useState('');
+  const proj = projects.find(p => p.id === pid);
+  const remaining = proj ? proj.total - proj.raised : 0;
+  const a = Math.round(Number(amt) || 0);
+  const ok = proj && a > 0 && a <= remaining;
+  const chips = [100, 500, 1000].filter(v => v < remaining);
+  return html`
+    <${Shell} title="Donate to a project" onClose=${onClose} onSubmit=${() => ok && onDonate({ caseId: pid, amount: a })}>
+      ${!projects.length
+        ? html`<p class="text-sm text-slate-600">Every project is fully funded right now. Check back soon, or open a project to follow its progress.</p>
+          <div class="mt-5 flex justify-end"><${Btn} tone="ghost" onClick=${onClose}>Close<//></div>`
+        : html`
+          <div class="space-y-4">
+            <div>
+              <label for="dn-project" class="mb-1 block text-sm font-medium">Project you are funding</label>
+              <select id="dn-project" value=${pid} onChange=${e => setPid(e.target.value)} class=${inputCls}>
+                ${projects.map(p => html`<option key=${p.id} value=${p.id}>${p.title} (${fmt(p.total - p.raised)} still needed)</option>`)}
+              </select>
+              ${proj && html`<div class="mt-2"><${Bar} parts=${[{ pct: proj.raised / proj.total * 100, cls: 'bg-indigo-400' }]} ht="h-2" /></div>
+                <div class="mt-1 text-xs text-slate-500 tnum">${fmt(proj.raised)} raised of ${fmt(proj.total)} · requested by ${proj.owner}</div>`}
+            </div>
+            <div>
+              <label for="dn-amount" class="mb-1 block text-sm font-medium">Donation amount (USD)</label>
+              <input id="dn-amount" type="number" min="1" max=${remaining} inputmode="numeric" value=${amt} onInput=${e => setAmt(e.target.value)} placeholder="500" class=${inputCls + ' tnum'} />
+              <div class="mt-2 flex flex-wrap gap-2">
+                ${chips.map(v => html`<button key=${v} type="button" onClick=${() => setAmt(String(v))} class="rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 tnum">${fmt(v)}</button>`)}
+                <button type="button" onClick=${() => setAmt(String(remaining))} class="rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-50">Fund the rest (${fmt(remaining)})</button>
+              </div>
+              ${a > remaining && html`<div class="mt-2 text-xs font-medium text-red-600">That is more than the ${fmt(remaining)} this project still needs.</div>`}
+            </div>
+          </div>
+          <p class="mt-5 text-xs text-slate-500">Payment is simulated in this prototype. No real money moves. Your donation is locked in escrow and released only as milestones are verified.</p>
+          <div class="mt-3 flex justify-end gap-2">
+            <${Btn} tone="ghost" onClick=${onClose}>Cancel<//>
+            <button type="submit" disabled=${!ok || busy} class="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"><${Ic} n="heart" size=${16} />Donate and lock in escrow</button>
+          </div>`}
+    <//>`;
+};
+
+const DEFAULT_NAMES = ['Start', 'Midway', 'Completion'];
+const AskModal = ({ onClose, onCreate, busy }) => {
+  const [title, setTitle] = useState('');
+  const [budget, setBudget] = useState('');
+  const [p, setP] = useState([40, 40, 20]);
+  const [names, setNames] = useState(['', '', '']);
+  const [rule, setRule] = useState('return');
+  const total = p.reduce((a, b) => a + (Number(b) || 0), 0);
+  const b = Number(budget) || 0;
+  const ok = title.trim() && b > 0 && total === 100;
+  return html`
+    <${Shell} title="Ask for help" onClose=${onClose} onSubmit=${() => ok && onCreate({ title: title.trim(), total: b, pct: p.map(Number), labels: names.map((n, i) => n.trim() || DEFAULT_NAMES[i]), rule })}>
+      <div class="space-y-4">
+        <div>
+          <label for="ask-title" class="mb-1 block text-sm font-medium">What do you need help with?</label>
+          <input id="ask-title" autoFocus value=${title} onInput=${e => setTitle(e.target.value)} placeholder="e.g. Clean water for our village" class=${inputCls} />
+        </div>
+        <div>
+          <label for="ask-budget" class="mb-1 block text-sm font-medium">Amount needed (USD)</label>
+          <input id="ask-budget" type="number" min="1" inputmode="numeric" value=${budget} onInput=${e => setBudget(e.target.value)} placeholder="30000" class=${inputCls + ' tnum'} />
+        </div>
+        <div>
+          <div class="mb-1 flex items-center justify-between">
+            <span class="text-sm font-medium">How the money will be used, in 3 milestones</span>
+            <${Badge} tone=${total === 100 ? 'emerald' : 'red'}>${total}% of 100%<//>
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            ${p.map((v, i) => html`
+              <div key=${i} class="space-y-1.5">
+                <label for=${'ask-n' + i} class="block text-xs text-slate-500">Stage ${i + 1} name</label>
+                <input id=${'ask-n' + i} value=${names[i]} onInput=${e => setNames(names.map((x, k) => k === i ? e.target.value : x))} placeholder=${DEFAULT_NAMES[i]} class=${inputCls} />
+                <label for=${'ask-p' + i} class="sr-only">Stage ${i + 1} percent</label>
+                <div class="relative">
+                  <input id=${'ask-p' + i} type="number" min="0" max="100" value=${v} onInput=${e => setP(p.map((x, k) => k === i ? e.target.value : x))} class="w-full rounded-xl border border-slate-200 py-2.5 pl-3 pr-7 text-sm tnum" />
+                  <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">%</span>
+                </div>
+                <div class="text-[11px] text-slate-500 tnum">${fmt(Math.round(b * (Number(v) || 0) / 100))}</div>
+              </div>`)}
+          </div>
+        </div>
+        <div>
+          <div class="mb-1 text-sm font-medium">If funds go unused</div>
+          <div class="grid gap-2">
+            ${Object.entries(RULES).map(([k, r]) => html`
+              <label key=${k} class=${'flex cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-2.5 text-sm transition ' + (rule === k ? 'border-indigo-400 bg-indigo-50 text-indigo-800' : 'border-slate-200 hover:bg-slate-50')}>
+                <input type="radio" name="ask-rule" class="accent-indigo-600" checked=${rule === k} onChange=${() => setRule(k)} />${r.label}
+              </label>`)}
+          </div>
+        </div>
+      </div>
+      <p class="mt-5 text-xs text-slate-500">Donors will see this request. Money is released to you only after two verifiers approve each milestone.</p>
+      <div class="mt-3 flex justify-end gap-2">
+        <${Btn} tone="ghost" onClick=${onClose}>Cancel<//>
+        <button type="submit" disabled=${!ok || busy} class="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"><${Ic} n="plus" size=${16} />Post my request</button>
+      </div>
+    <//>`;
+};
+
+/* ---------- intro ---------- */
+const STEPS = [
+  { t: 'Someone asks for help', d: 'A person or group posts what they need and how the money will be used in 3 milestones.' },
+  { t: 'Donors fund it', d: 'Donations go into escrow, a locked pot. Nobody can spend it yet.' },
+  { t: 'The recipient shows proof', d: 'For each milestone they submit a deliverable. It is fingerprinted, so it cannot be swapped later.' },
+  { t: 'Two verifiers sign off', d: 'Only when both sign is that payment released. Any doubt freezes the money.' }
+];
+const Hero = ({ user, onSignIn, onDonate, onAsk }) => html`
+  <section class="mt-5 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+    <div class="max-w-2xl">
+      <div class="text-xs font-semibold uppercase tracking-widest text-indigo-600">For donors who want proof</div>
+      <h1 class="mt-1 font-display text-3xl font-bold leading-tight sm:text-4xl" style=${{ textWrap: 'balance' }}>See exactly where your donation goes.</h1>
+      <p class="mt-2 text-slate-600">FairVault holds donated money in escrow and releases it in stages, only after independent verifiers confirm the work was done. Every step is recorded on a blockchain, so nothing can be quietly changed.</p>
+      <div class="mt-4 flex flex-wrap gap-2">
+        ${!user && html`<${Btn} icon="heart" onClick=${() => onSignIn('Donor')}>Sign in to donate<//><${Btn} tone="ghost" icon="user" onClick=${() => onSignIn('Recipient')}>Sign in to ask for help<//>`}
+        ${user && user.role === 'Donor' && html`<${Btn} icon="heart" onClick=${onDonate}>Donate to a project<//>`}
+        ${user && user.role === 'Recipient' && html`<${Btn} icon="plus" onClick=${onAsk}>Ask for help<//>`}
+        ${user && user.role === 'Verifier' && html`<span class="self-center text-sm text-slate-600">Open a case below and sign to verify its proof.</span>`}
+      </div>
+    </div>
+    <ol class="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      ${STEPS.map((s, i) => html`
+        <li key=${i} class="flex gap-3 rounded-xl bg-slate-50 p-3.5">
+          <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-sm font-bold text-white">${i + 1}</span>
+          <div class="min-w-0">
+            <div class="text-sm font-semibold">${s.t}</div>
+            <div class="mt-0.5 text-sm text-slate-600">${s.d}</div>
+          </div>
+        </li>`)}
+    </ol>
+    <div class="mt-4 space-y-1 text-sm text-slate-600">
+      <p><b class="text-slate-800">How to use this page:</b> sign in as a <b>Donor</b> to fund a project and follow your money, as <b>Needs help</b> to post a request, or as a <b>Verifier</b> to check proof and release payments. Sample accounts are on the sign-in screen. If a verifier flags a problem, the case freezes, and unused money follows the rule chosen in the request.</p>
+      <p>${user
+        ? html`You are signed in as <b class="text-indigo-700">${user.name}</b> (${ROLE_TILE[user.role].t}).`
+        : 'You are browsing as a guest. You can look around, but you need to sign in to take part.'} <span class="text-slate-400">The cases shown are sample data.</span></p>
+    </div>
+  </section>`;
+
+/* ---------- app ---------- */
+function App() {
+  const [nodes, setNodes] = useState(null);
+  const [selId, setSelId] = useState('FV-1042');
+  const [user, setUser] = useState(loadUser);
+  const [modal, setModal] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [toast, setToast] = useState(null);
+  const busyRef = useRef(false);
+
+  useEffect(() => { seedNodes().then(setNodes); }, []);
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 2800);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  const res = useChecks(nodes);
+  const net = useMemo(() => summarize(nodes, res), [nodes, res]);
+  const canon = nodes ? nodes[net.canonIdx].chain : null;
+  const cases = useMemo(() => canon ? replay(canon) : [], [canon]);
+
+  if (!nodes) return html`<div class="flex min-h-[60vh] items-center justify-center text-sm text-slate-500"><${Ic} n="box" size=${16} cls="mr-2" />Mining the genesis blocks…</div>`;
+
+  const sel = cases.find(c => c.id === selId) || cases[0];
+  const role = user ? user.role : null;
+  const kpi = {
+    funded: sum(cases, c => c.raised),
+    locked: sum(cases, c => metrics(c).locked),
+    released: sum(cases, c => metrics(c).released),
+    closed: cases.filter(c => c.status === 'Closed').length
+  };
+  const flash = (msg, tone = 'emerald') => setToast({ msg, tone, k: Date.now() });
+  const openSignIn = r => setModal({ type: 'signin', role: r });
+  const toWorkspace = () => setTimeout(() => { const el = document.getElementById('workspace'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 150);
+
+  /* every action becomes a transaction mined into a block and broadcast to all nodes */
+  const post = async (tx, msg, tone) => {
+    if (busyRef.current) return;
+    busyRef.current = true; setBusy(true);
+    try {
+      const block = await mine(canon[canon.length - 1], [tx], Date.now());
+      setNodes(ns => ns.map(n => ({ ...n, chain: [...n.chain, block] })));
+      flash(msg + ' · Block #' + block.index + ' mined', tone);
+    } catch (err) { console.error(err); flash('Something went wrong. Try again.', 'red'); }
+    finally { busyRef.current = false; setBusy(false); }
+  };
+
+  const signIn = u => { setUser(u); saveUser(u); setModal(null); flash('Signed in as ' + u.name, 'indigo'); };
+  const signOut = () => { setUser(null); saveUser(null); flash('Signed out', 'indigo'); };
+
+  const i = sel ? curIdx(sel) : -1;
+  const me = user ? user.name : '';
+  const on = {
+    signin: () => openSignIn('Donor'),
+    donate: () => setModal({ type: 'donate', caseId: sel.id }),
+    proof: async note => {
+      const ts = Date.now();
+      const proof = await sha256(sel.id + '|S' + (i + 1) + '|' + note + '|' + ts);
+      return post({ type: 'PROOF', actor: me, data: { caseId: sel.id, stage: i + 1, note, proof } }, 'Proof hashed and recorded', 'indigo');
+    },
+    approve: () => {
+      const m = sel.milestones[i];
+      if (m.signers.includes(me)) { flash('You already signed. A second verifier must sign.', 'red'); return; }
+      const releasing = m.signers.length === 1;
+      return post({ type: 'SIGN', actor: me, data: { caseId: sel.id, stage: i + 1, signer: me } },
+        releasing ? 'Stage released, ' + fmt(m.amount) + ' paid out' : 'Signature recorded', releasing ? 'emerald' : 'indigo');
+    },
+    flag: () => post({ type: 'DISPUTE', actor: me, data: { caseId: sel.id, stage: i + 1 } }, 'Escrow frozen', 'red'),
+    resolve: () => post({ type: 'RESOLVE', actor: me, data: { caseId: sel.id, stage: i + 1 } }, 'Dispute resolved', 'indigo'),
+    settle: () => post({ type: 'SETTLE', actor: me, data: { caseId: sel.id, amount: sum(sel.milestones.filter(m => !isFinal(m)), m => m.amount) } }, 'Remaining balance settled', 'indigo'),
+    close: () => post({ type: 'CLOSE', actor: me, data: { caseId: sel.id, by: role } }, 'Case closed and sealed', 'emerald')
+  };
+
+  const donate = f => {
+    setModal(null); setSelId(f.caseId);
+    return post({ type: 'DONATE', actor: me, data: { caseId: f.caseId, donor: me, amount: f.amount } }, fmt(f.amount) + ' donated and locked in escrow', 'emerald').then(toWorkspace);
+  };
+  const ask = f => {
+    const amounts = f.pct.map(p => Math.round(f.total * p / 100));
+    amounts[2] = f.total - amounts[0] - amounts[1];
+    const id = 'FV-' + (Math.max(...cases.map(c => Number(c.id.slice(3)))) + 1);
+    setModal(null); setSelId(id);
+    return post({ type: 'CREATE', actor: me, data: { caseId: id, title: f.title, total: f.total, pct: f.pct, labels: f.labels, rule: f.rule, owner: me, amounts } }, 'Request posted for donors to fund', 'indigo').then(toWorkspace);
+  };
+
+  /* simulate an attacker editing one block on the recipient's node */
+  const tamper = idx => setNodes(ns => ns.map((n, k) => k !== TAMPER_NODE ? n : {
+    ...n, chain: n.chain.map(b => {
+      if (b.index !== idx) return b;
+      const tx = b.txs[0];
+      const data = typeof tx.data.amount === 'number' ? { ...tx.data, amount: tx.data.amount + 90000 } : typeof tx.data.total === 'number' ? { ...tx.data, total: tx.data.total + 90000 } : { ...tx.data, edited: true };
+      return { ...b, txs: [{ ...tx, data }] };
+    })
+  }));
+  const restore = () => setNodes(ns => ns.map((n, k) => net.ready && !net.nodeOk[k] ? { ...n, chain: canon } : n));
+
+  const toastCls = { emerald: 'bg-emerald-600', indigo: 'bg-indigo-600', red: 'bg-red-600' };
+  const fundingCases = cases.filter(c => c.status === 'Funding');
+
+  return html`
+    <div class="shell">
+      <div class="mx-auto max-w-4xl py-5 sm:py-6" style=${{ paddingBlock: '20px' }}>
+
+        <header class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <span class="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-600 text-white"><${Ic} n="shieldCheck" size=${24} /></span>
+            <div class="font-display text-xl font-bold">FairVault</div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            ${user
+              ? html`
+                <span class="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white py-1 pl-1 pr-3 text-sm">
+                  <span class="flex h-7 w-7 items-center justify-center rounded-full bg-indigo-600 text-xs font-bold text-white">${initials(user.name)}</span>
+                  <span class="font-medium">${user.name}</span><span class="text-slate-400">·</span><span class="text-slate-500">${ROLE_TILE[user.role].t}</span>
+                </span>
+                ${user.role === 'Donor' && html`<${Btn} icon="heart" onClick=${() => setModal({ type: 'donate', caseId: sel.status === 'Funding' ? sel.id : null })}>Donate<//>`}
+                ${user.role === 'Recipient' && html`<${Btn} icon="plus" onClick=${() => setModal({ type: 'ask' })}>Ask for help<//>`}
+                <${Btn} tone="ghost" icon="logout" onClick=${signOut}>Sign out<//>`
+              : html`<${Btn} icon="user" onClick=${() => openSignIn('Donor')}>Sign in<//>`}
+          </div>
+        </header>
+
+        <${Hero} user=${user} onSignIn=${openSignIn} onDonate=${() => setModal({ type: 'donate', caseId: sel.status === 'Funding' ? sel.id : null })} onAsk=${() => setModal({ type: 'ask' })} />
+
+        <h2 class="mt-6 font-display text-lg font-semibold">All donations at a glance</h2>
+        <section class="mt-2 grid grid-cols-2 gap-3 md:grid-cols-4" aria-label="Summary">
+          <${Stat} label="Total Funded" value=${fmt(kpi.funded)} color="text-slate-900" />
+          <${Stat} label="Locked in Escrow" value=${fmt(kpi.locked)} color="text-indigo-600" />
+          <${Stat} label="Released to Date" value=${fmt(kpi.released)} color="text-emerald-600" />
+          <${Stat} label="Closed Cases" value=${kpi.closed} color="text-slate-900" />
+        </section>
+
+        <nav aria-label="Cases" class="mt-5 grid gap-3 sm:grid-cols-2 md:grid-cols-3">
+          ${cases.map(c => html`<${CaseCard} key=${c.id} c=${c} active=${c.id === sel.id} onClick=${() => setSelId(c.id)} />`)}
+        </nav>
+
+        <main key=${sel.id} id="workspace" class="pop mt-5 space-y-4">
+          <div class="flex flex-wrap items-center gap-3">
+            <h2 class="font-display text-2xl font-semibold">${sel.title}</h2>
+            <${Badge} tone=${caseTone(sel.status)} icon=${sel.status === 'Closed' ? 'circleCheck' : sel.status === 'Disputed' ? 'flag' : 'clock'}>${sel.status === 'Funding' ? 'Raising funds' : sel.status}<//>
+          </div>
+          <${Summary} c=${sel} />
+          <${Escrow} c=${sel} />
+          <${Tracker} c=${sel} />
+          ${sel.status === 'Closed'
+            ? html`<${Certificate} c=${sel} />`
+            : html`<${Next} key=${sel.id + i + sel.status + role + me} c=${sel} role=${role} me=${me} setRole=${openSignIn} busy=${busy} on=${on} />`}
+          <${Ledger} c=${sel} nodes=${nodes} res=${res} net=${net} canon=${canon} onTamper=${tamper} onRestore=${restore} />
+        </main>
+      </div>
+    </div>
+
+    ${modal && modal.type === 'signin' && html`<${SignInModal} initialRole=${modal.role} onClose=${() => setModal(null)} onSignIn=${signIn} />`}
+    ${modal && modal.type === 'donate' && html`<${DonateModal} projects=${fundingCases} initialId=${modal.caseId} onClose=${() => setModal(null)} onDonate=${donate} busy=${busy} />`}
+    ${modal && modal.type === 'ask' && html`<${AskModal} onClose=${() => setModal(null)} onCreate=${ask} busy=${busy} />`}
+    ${toast && html`
+      <div key=${toast.k} role="status" class=${'pop fixed left-1/2 z-[60] max-w-[92vw] -translate-x-1/2 rounded-full px-4 py-2.5 text-center text-sm font-semibold text-white ' + toastCls[toast.tone]} style=${{ bottom: 'calc(16px + env(safe-area-inset-bottom, 0px))' }}>${toast.msg}</div>`}
+  `;
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(App));
+</script>
+
+</body></html>
